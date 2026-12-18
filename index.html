@@ -171,7 +171,7 @@ code{font-size:13px;background:var(--bg);padding:2px 6px;border-radius:6px;overf
       <div class="cds" id="cds"></div>
       <form class="add" id="cdform"><input id="cdlabel" placeholder="Countdown to…" aria-label="Countdown name" required><input id="cddate" type="date" aria-label="Date" required><button class="btn">Add</button></form>
     </div>
-    <div class="split" style="flex:1">
+    <div class="split" style="flex:1" id="livecard">
       <div id="livehead"><h2>Live</h2><div id="livetabs"></div></div>
       <div id="live"><iframe id="liveF" title="Live traffic or webcam" allow="autoplay; fullscreen" loading="lazy"></iframe><video id="liveV" muted autoplay playsinline class="hide"></video></div>
     </div>
@@ -250,6 +250,8 @@ const dayKey=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 const parseDate=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
 const fmtTime=d=>d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
 const REDIRECT=location.origin+location.pathname;
+const LITE=/[?&]lite/.test(location.search); // ?lite=1 : no live card (no webcams or traffic map)
+if(LITE)$('livecard').classList.add('hide');
 const SKY_BASE='https://transitproject.online/';
 
 /* ---------- Saved state (this browser only) ---------- */
@@ -280,7 +282,7 @@ function show(m,manual){
   // Keep memory low (the Portal is a small device): only one transit page loaded at a time, and the live card only while the board is showing.
   if(m==='sky'&&cityLoaded){cityLoaded='';$('city').src='about:blank'}
   if(m==='city'&&skyLoaded){skyLoaded='';$('sky').src='about:blank'}
-  if(m==='board')drawLive();else{liveShown='';stopVideo();$('liveF').src='about:blank';$('liveV').classList.add('hide')}
+  if(LITE){}else if(m==='board')drawLive();else{liveShown='';stopVideo();$('liveF').src='about:blank';$('liveV').classList.add('hide')}
   mode=m;document.body.classList.toggle('on-sky',m==='sky');document.body.classList.toggle('on-city',m==='city');
   $('goAlt').textContent=m==='city'?'Sky view':'City map';
   until=Date.now()+(m!=='board'?S.skyMin:S.boardMin)*60000;
