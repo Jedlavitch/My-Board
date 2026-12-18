@@ -104,6 +104,7 @@ form.add .btn{flex:none}
 #livehead{display:flex;align-items:center;justify-content:space-between;gap:10px}
 #livehead h2{margin:0}
 #livetabs{display:flex;gap:6px}
+#livetabs{flex-wrap:wrap;justify-content:flex-end}
 #livetabs button{background:var(--bg);color:var(--mute);border:1px solid var(--line);border-radius:99px;min-height:40px;padding:0 16px;font:700 14px 'Plus Jakarta Sans',sans-serif}
 #livetabs button.on{background:var(--mint);color:var(--dark);border-color:var(--mint)}
 #live{flex:1;min-height:200px;margin-top:10px;border-radius:20px;overflow:hidden;background:#000;position:relative}
@@ -169,7 +170,7 @@ code{font-size:13px;background:var(--bg);padding:2px 6px;border-radius:6px;overf
       <form class="add" id="cdform"><input id="cdlabel" placeholder="Countdown to…" aria-label="Countdown name" required><input id="cddate" type="date" aria-label="Date" required><button class="btn">Add</button></form>
     </div>
     <div class="split" style="flex:1">
-      <div id="livehead"><h2>Live</h2><div id="livetabs"><button id="tTraffic" class="on">Traffic</button><button id="tCam">Webcam</button></div></div>
+      <div id="livehead"><h2>Live</h2><div id="livetabs"></div></div>
       <div id="live"><iframe id="liveF" title="Live traffic or webcam" allow="autoplay; fullscreen" loading="lazy"></iframe></div>
     </div>
   </section>
@@ -215,7 +216,7 @@ code{font-size:13px;background:var(--bg);padding:2px 6px;border-radius:6px;overf
     </div>
 
     <h3>Live card (traffic and webcam)</h3>
-    <label for="sCam">Webcam: paste a YouTube live link (leave empty for traffic only)</label><input id="sCam" placeholder="https://www.youtube.com/watch?v=…" autocomplete="off">
+    <label for="sCam">Webcams, one per line as <code>Name | link</code> (YouTube links or any page that allows embedding)</label><textarea id="sCam" rows="5" autocomplete="off" style="width:100%;background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:10px 12px;font-size:14px;color:var(--ink)"></textarea>
     <p class="note">Traffic is a live map centered on the latitude and longitude above.</p>
 
     <h3>Calendar</h3>
@@ -252,7 +253,7 @@ const SKY_BASE='https://transitproject.online/';
 /* ---------- Saved state (this browser only) ---------- */
 const KEY='portalBoard.v1';
 const DEF={boardMin:1,skyMin:12,nudge:true,transit:'both',city:'dc',night:'sky',place:'Washington, DC',lat:38.9,lon:-77.04,
-  calUrl:'',spotifyId:'',spotify:null,autoFs:true,cam:'',liveTab:'traffic',cds:[]};
+  calUrl:'',spotifyId:'',spotify:null,autoFs:true,cams:'Whitetail Summit | https://player.brownrice.com/embed/whitetailsummit\nWhitetail Experts Choice | https://player.brownrice.com/embed/whitetail2\nWashington DC | https://api.wetmet.net/widgets/stream/frame.php?uid=b509d8beb95f040327934350a414c1e9\nPhiladelphia | https://api.wetmet.net/widgets/stream/frame.php?uid=c718cb2facc21bc5f8fb846f0caef2e0',liveTab:'traffic',cds:[]};
 let S;try{S={...DEF,...JSON.parse(localStorage.getItem(KEY)||'{}')}}catch{S={...DEF}}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
 
@@ -473,36 +474,37 @@ document.addEventListener('click',e=>{
   if(b.dataset.cd){S.cds=S.cds.filter(c=>c.id!==b.dataset.cd);save();drawCds()}
 });
 
-/* ---------- Live card: traffic map + webcam ---------- */
+/* ---------- Live card: traffic map + webcams ---------- */
 function camSrc(u){
   u=(u||'').trim();if(!u)return '';
   const q='autoplay=1&mute=1&controls=0&playsinline=1&rel=0';
   let m;
   if((m=u.match(/youtube\.com\/channel\/(UC[\w-]+)/)))return `https://www.youtube.com/embed/live_stream?channel=${m[1]}&${q}`;
-  if((m=u.match(/(?:v=|youtu\.be\/|\/live\/|\/embed\/)([\w-]{11})/)))return `https://www.youtube.com/embed/${m[1]}?${q}`;
+  if((m=u.match(/(?:v=|youtu\.be\/|\/live\/|\/embed\/)([\w-]{11})(?:[?&]|$)/))&&/youtu/.test(u))return `https://www.youtube.com/embed/${m[1]}?${q}`;
+  if(u.startsWith('//'))u='https:'+u;
   return /^https:\/\//.test(u)?u:'';
+}
+function camList(){
+  return String(S.cams||'').split('\n').map(l=>{const i=l.indexOf('|');const name=(i<0?'':l.slice(0,i)).trim(),src=camSrc(i<0?l:l.slice(i+1));return src?{name:name||'Webcam',src}:null}).filter(Boolean);
 }
 function trafficSrc(){return `https://embed.waze.com/iframe?zoom=12&lat=${(+S.lat).toFixed(4)}&lon=${(+S.lon).toFixed(4)}&ct=livemap`}
 let liveShown='',liveTouched=0;
-function drawLive(force){
-  const cam=camSrc(S.cam);
-  if(S.liveTab==='cam'&&!cam)S.liveTab='traffic';
-  $('tCam').classList.toggle('hide',!cam);
-  $('tTraffic').classList.toggle('on',S.liveTab==='traffic');$('tCam').classList.toggle('on',S.liveTab==='cam');
-  const want=S.liveTab==='cam'?cam:trafficSrc();
-  if(force||liveShown!==want){if(liveShown!==want){$('liveF').src=want;liveShown=want}}
+function liveTabs(){return [{name:'Traffic',src:trafficSrc()},...camList()]}
+function drawLive(){
+  const t=liveTabs();let i=+S.liveTab;if(!(i>=0&&i<t.length))i=0;S.liveTab=i;
+  $('livetabs').innerHTML=t.map((x,k)=>`<button data-lt="${k}" class="${k===i?'on':''}">${esc(x.name)}</button>`).join('');
+  if(liveShown!==t[i].src){$('liveF').src=t[i].src;liveShown=t[i].src}
 }
-function setLive(t,manual){S.liveTab=t;if(manual)liveTouched=Date.now();save();drawLive()}
-function autoLive(){if(mode!=='board'||!camSrc(S.cam)||Date.now()-liveTouched<120000)return;setLive(S.liveTab==='cam'?'traffic':'cam')}
-$('tTraffic').onclick=()=>setLive('traffic',true);
-$('tCam').onclick=()=>setLive('cam',true);
+function setLive(i,manual){S.liveTab=i;if(manual)liveTouched=Date.now();save();drawLive()}
+function autoLive(){const n=liveTabs().length;if(mode!=='board'||n<2||Date.now()-liveTouched<120000)return;setLive((+S.liveTab+1)%n)}
+$('livetabs').onclick=e=>{const b=e.target.closest('button[data-lt]');if(b)setLive(+b.dataset.lt,true)};
 
 /* ---------- Settings ---------- */
 $('sCity').innerHTML=CITIES.map(([v,n])=>`<option value="${v}">${n}</option>`).join('');
 $('redir').textContent=REDIRECT;
 function openSet(){
   $('sBoard').value=S.boardMin;$('sSky').value=S.skyMin;$('sCity').value=S.city;$('sTransit').value=S.transit;$('sNight').value=S.night;$('sNudge').value=S.nudge?'1':'0';
-  $('sPlace').value=S.place;$('sCam').value=S.cam;$('sLatLon').value=`${S.lat}, ${S.lon}`;$('sCal').value=S.calUrl;$('sFs').value=S.autoFs?'1':'0';$('sSpotify').value=S.spotifyId;
+  $('sPlace').value=S.place;$('sCam').value=S.cams;$('sLatLon').value=`${S.lat}, ${S.lon}`;$('sCal').value=S.calUrl;$('sFs').value=S.autoFs?'1':'0';$('sSpotify').value=S.spotifyId;
   $('gState').textContent=calOk?'Calendar connected':(S.calUrl?'Not loading yet':'Not set up');$('sState').textContent=S.spotify?'Connected':'Not connected';
   paused=true;$('set').classList.remove('hide');
 }
@@ -510,9 +512,9 @@ function readSet(){
   S.boardMin=Math.max(.5,+$('sBoard').value||DEF.boardMin);S.skyMin=Math.max(.5,+$('sSky').value||DEF.skyMin);
   S.city=$('sCity').value;S.transit=$('sTransit').value;S.night=$('sNight').value;S.nudge=$('sNudge').value==='1';S.place=$('sPlace').value.trim()||DEF.place;
   const ll=$('sLatLon').value.split(',').map(Number);if(ll.length===2&&ll.every(isFinite)){S.lat=ll[0];S.lon=ll[1]}
-  S.cam=$('sCam').value.trim();S.calUrl=$('sCal').value.trim();S.autoFs=$('sFs').value==='1';S.spotifyId=$('sSpotify').value.trim();save();
+  S.cams=$('sCam').value.trim();S.calUrl=$('sCal').value.trim();S.autoFs=$('sFs').value==='1';S.spotifyId=$('sSpotify').value.trim();save();
 }
-function closeSet(){$('set').classList.add('hide');paused=false;until=Date.now()+(mode!=='board'?S.skyMin:S.boardMin)*60000;skyLoaded&&(skyLoaded='');cityLoaded&&(cityLoaded='');if(mode!=='board')show(transitViews().includes(mode)?mode:transitViews()[0]);loadWeather();loadCalendar();drawLive(true)}
+function closeSet(){$('set').classList.add('hide');paused=false;until=Date.now()+(mode!=='board'?S.skyMin:S.boardMin)*60000;skyLoaded&&(skyLoaded='');cityLoaded&&(cityLoaded='');if(mode!=='board')show(transitViews().includes(mode)?mode:transitViews()[0]);loadWeather();loadCalendar();drawLive()}
 $('gear').onclick=openSet;
 $('setClose').onclick=closeSet;
 $('setSave').onclick=()=>{readSet();closeSet()};
@@ -557,7 +559,7 @@ setInterval(()=>{const n=new Date();if(n.getHours()===3&&n.getMinutes()===30&&pe
 (async()=>{
   await handleReturn();
   tick();setInterval(tick,1000);
-  drawCds();drawNP();drawLive(true);setInterval(autoLive,45000);
+  drawCds();drawNP();drawLive();setInterval(autoLive,45000);
   loadWeather();setInterval(loadWeather,15*60000);
   loadCalendar();setInterval(loadCalendar,10*60000);
   setInterval(()=>{drawAgenda();drawTrip()},60000);
