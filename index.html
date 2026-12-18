@@ -277,6 +277,10 @@ function show(m,manual){
   if(m==='sky'){const want=SKY_BASE+'night.html?city='+encodeURIComponent(S.city);if(skyLoaded!==want){$('sky').src=want;skyLoaded=want}}
   if(m==='city'){const want=SKY_BASE+encodeURIComponent(S.city)+'.html';if(cityLoaded!==want){$('city').src=want;cityLoaded=want}}
   if(m!=='board')lastTransit=m;
+  // Keep memory low (the Portal is a small device): only one transit page loaded at a time, and the live card only while the board is showing.
+  if(m==='sky'&&cityLoaded){cityLoaded='';$('city').src='about:blank'}
+  if(m==='city'&&skyLoaded){skyLoaded='';$('sky').src='about:blank'}
+  if(m==='board')drawLive();else{liveShown='';stopVideo();$('liveF').src='about:blank';$('liveV').classList.add('hide')}
   mode=m;document.body.classList.toggle('on-sky',m==='sky');document.body.classList.toggle('on-city',m==='city');
   $('goAlt').textContent=m==='city'?'Sky view':'City map';
   until=Date.now()+(m!=='board'?S.skyMin:S.boardMin)*60000;
@@ -508,8 +512,8 @@ function playLive(src){
   const go=()=>{
     if(liveShown!==src)return;
     if(window.Hls&&Hls.isSupported()){
-      hls=new Hls({lowLatencyMode:false,liveSyncDurationCount:3});
-      hls.loadSource(src);hls.attachMedia(v);
+      hls=new Hls({lowLatencyMode:false,liveSyncDurationCount:3,startLevel:0,capLevelToPlayerSize:true,maxBufferLength:8,maxMaxBufferLength:12,backBufferLength:0,maxBufferSize:12*1000*1000});
+      hls.loadSource(src);hls.attachMedia(v);hls.on(Hls.Events.MANIFEST_PARSED,(_,d)=>{let c=-1;d.levels.forEach((l,k)=>{if(l.height&&l.height<=720)c=Math.max(c,k)});hls.autoLevelCapping=c>=0?c:0});
       hls.on(Hls.Events.MANIFEST_PARSED,()=>{v.play().catch(()=>{})});
       hls.on(Hls.Events.ERROR,(_,d)=>{if(d.fatal){stopVideo();hlsRetry=setTimeout(go,10000)}});
     }else if(v.canPlayType('application/vnd.apple.mpegurl')){v.src=src;v.play().catch(()=>{})}
@@ -537,7 +541,7 @@ function readSet(){
   const ll=$('sLatLon').value.split(',').map(Number);if(ll.length===2&&ll.every(isFinite)){S.lat=ll[0];S.lon=ll[1]}
   S.cams=$('sCam').value.trim();S.calUrl=$('sCal').value.trim();S.autoFs=$('sFs').value==='1';S.spotifyId=$('sSpotify').value.trim();save();
 }
-function closeSet(){$('set').classList.add('hide');paused=false;until=Date.now()+(mode!=='board'?S.skyMin:S.boardMin)*60000;skyLoaded&&(skyLoaded='');cityLoaded&&(cityLoaded='');if(mode!=='board')show(transitViews().includes(mode)?mode:transitViews()[0]);loadWeather();loadCalendar();drawLive()}
+function closeSet(){$('set').classList.add('hide');paused=false;until=Date.now()+(mode!=='board'?S.skyMin:S.boardMin)*60000;skyLoaded&&(skyLoaded='');cityLoaded&&(cityLoaded='');if(mode!=='board')show(transitViews().includes(mode)?mode:transitViews()[0]);loadWeather();loadCalendar();if(mode==='board')drawLive()}
 $('gear').onclick=openSet;
 $('setClose').onclick=closeSet;
 $('setSave').onclick=()=>{readSet();closeSet()};
@@ -582,7 +586,7 @@ setInterval(()=>{const n=new Date();if(n.getHours()===3&&n.getMinutes()===30&&pe
 (async()=>{
   await handleReturn();
   tick();setInterval(tick,1000);
-  drawCds();drawNP();drawLive();setInterval(autoLive,45000);
+  drawCds();drawNP();setInterval(autoLive,45000);
   loadWeather();setInterval(loadWeather,15*60000);
   loadCalendar();setInterval(loadCalendar,10*60000);
   setInterval(()=>{drawAgenda();drawTrip()},60000);
