@@ -7,6 +7,7 @@
 <meta name="robots" content="noindex">
 <title>My board</title>
 <script src="https://cdn.jsdelivr.net/npm/ical.js@1.5.0/build/ical.min.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js" defer></script>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22%23ff7a59%22/%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%227%22 fill=%22none%22 stroke=%22%230d1716%22 stroke-width=%223%22/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;600;800&family=Plus+Jakarta+Sans:wght@400;500;700&display=swap" rel="stylesheet">
@@ -108,6 +109,7 @@ form.add .btn{flex:none}
 #livetabs button{background:var(--bg);color:var(--mute);border:1px solid var(--line);border-radius:99px;min-height:40px;padding:0 16px;font:700 14px 'Plus Jakarta Sans',sans-serif}
 #livetabs button.on{background:var(--mint);color:var(--dark);border-color:var(--mint)}
 #live{aspect-ratio:16/9;flex:none;margin-top:10px;border-radius:20px;overflow:hidden;background:#000;position:relative}
+#live video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
 #live iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
 
 /* Bottom bar */
@@ -171,7 +173,7 @@ code{font-size:13px;background:var(--bg);padding:2px 6px;border-radius:6px;overf
     </div>
     <div class="split" style="flex:1">
       <div id="livehead"><h2>Live</h2><div id="livetabs"></div></div>
-      <div id="live"><iframe id="liveF" title="Live traffic or webcam" allow="autoplay; fullscreen" loading="lazy"></iframe></div>
+      <div id="live"><iframe id="liveF" title="Live traffic or webcam" allow="autoplay; fullscreen" loading="lazy"></iframe><video id="liveV" muted autoplay playsinline class="hide"></video></div>
     </div>
   </section>
 
@@ -253,7 +255,7 @@ const SKY_BASE='https://transitproject.online/';
 /* ---------- Saved state (this browser only) ---------- */
 const KEY='portalBoard.v1';
 const DEF={boardMin:1,skyMin:12,nudge:true,transit:'both',city:'dc',night:'sky',place:'Washington, DC',lat:38.9,lon:-77.04,
-  calUrl:'',spotifyId:'',spotify:null,autoFs:true,cams:'Whitetail Summit | https://player.brownrice.com/embed/whitetailsummit\nWhitetail Experts Choice | https://player.brownrice.com/embed/whitetail2\nWashington DC | https://api.wetmet.net/widgets/stream/frame.php?uid=b509d8beb95f040327934350a414c1e9\nPhiladelphia | https://api.wetmet.net/widgets/stream/frame.php?uid=c718cb2facc21bc5f8fb846f0caef2e0',liveTab:'traffic',cds:[]};
+  calUrl:'',spotifyId:'',spotify:null,autoFs:true,cams:'Whitetail Summit | https://live9.brownrice.com:444/whitetailsummit/whitetailsummit.stream/main_playlist.m3u8\nWhitetail Experts Choice | https://live8.brownrice.com:444/whitetail2/whitetail2.stream/main_playlist.m3u8\nWashington DC | https://api.wetmet.net/widgets/stream/frame.php?uid=b509d8beb95f040327934350a414c1e9\nPhiladelphia | https://api.wetmet.net/widgets/stream/frame.php?uid=c718cb2facc21bc5f8fb846f0caef2e0',liveTab:'traffic',cds:[]};
 let S;try{S={...DEF,...JSON.parse(localStorage.getItem(KEY)||'{}')}}catch{S={...DEF}}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
 
@@ -482,6 +484,7 @@ function camSrc(u){
   if((m=u.match(/youtube\.com\/channel\/(UC[\w-]+)/)))return `https://www.youtube.com/embed/live_stream?channel=${m[1]}&${q}`;
   if((m=u.match(/(?:v=|youtu\.be\/|\/live\/|\/embed\/)([\w-]{11})(?:[?&]|$)/))&&/youtu/.test(u))return `https://www.youtube.com/embed/${m[1]}?${q}`;
   if(u.startsWith('//'))u='https:'+u;
+  if((m=u.match(/player\.brownrice\.com\/embed\/(\w+)/))){const h={whitetailsummit:'live9',whitetail2:'live8'}[m[1]];if(h)u=`https://${h}.brownrice.com:444/${m[1]}/${m[1]}.stream/main_playlist.m3u8`}
   return /^https:\/\//.test(u)?u:'';
 }
 function camList(){
@@ -493,8 +496,28 @@ function liveTabs(){return [{name:'Traffic',src:trafficSrc()},...camList()]}
 function drawLive(){
   const t=liveTabs();let i=+S.liveTab;if(!(i>=0&&i<t.length))i=0;S.liveTab=i;
   $('livetabs').innerHTML=t.map((x,k)=>`<button data-lt="${k}" class="${k===i?'on':''}">${esc(x.name)}</button>`).join('');
-  if(liveShown!==t[i].src){$('liveF').src=t[i].src;liveShown=t[i].src}
+  if(liveShown!==t[i].src){liveShown=t[i].src;playLive(t[i].src)}
 }
+let hls=null,hlsRetry=0;
+function stopVideo(){const v=$('liveV');if(hls){try{hls.destroy()}catch{}hls=null}clearTimeout(hlsRetry);try{v.pause();v.removeAttribute('src');v.load()}catch{}}
+function playLive(src){
+  const v=$('liveV'),f=$('liveF');
+  stopVideo();
+  if(!/\.m3u8(\?|$)/.test(src)){v.classList.add('hide');f.classList.remove('hide');f.src=src;return}
+  f.classList.add('hide');f.src='about:blank';v.classList.remove('hide');v.muted=true;
+  const go=()=>{
+    if(liveShown!==src)return;
+    if(window.Hls&&Hls.isSupported()){
+      hls=new Hls({lowLatencyMode:false,liveSyncDurationCount:3});
+      hls.loadSource(src);hls.attachMedia(v);
+      hls.on(Hls.Events.MANIFEST_PARSED,()=>{v.play().catch(()=>{})});
+      hls.on(Hls.Events.ERROR,(_,d)=>{if(d.fatal){stopVideo();hlsRetry=setTimeout(go,10000)}});
+    }else if(v.canPlayType('application/vnd.apple.mpegurl')){v.src=src;v.play().catch(()=>{})}
+    else hlsRetry=setTimeout(go,1000); // hls.js still loading
+  };
+  go();
+}
+$('liveV').addEventListener('pause',()=>{const v=$('liveV');if(!v.classList.contains('hide')&&!document.hidden)setTimeout(()=>v.play().catch(()=>{}),500)});
 function setLive(i,manual){S.liveTab=i;if(manual)liveTouched=Date.now();save();drawLive()}
 function autoLive(){const n=liveTabs().length;if(mode!=='board'||n<2||Date.now()-liveTouched<120000)return;setLive((+S.liveTab+1)%n)}
 $('livetabs').onclick=e=>{const b=e.target.closest('button[data-lt]');if(b)setLive(+b.dataset.lt,true)};
