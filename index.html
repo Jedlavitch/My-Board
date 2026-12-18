@@ -84,7 +84,7 @@ section{background:var(--panel);border-radius:26px;padding:22px;overflow:hidden;
 .ev.past{opacity:.4}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:9px;vertical-align:1px}
 
-/* Countdowns + to-dos */
+/* Countdowns + live card */
 #right{gap:18px}
 .cds{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px}
 .cd{border-radius:18px;padding:12px 14px;position:relative;color:var(--dark)}
@@ -93,13 +93,6 @@ section{background:var(--panel);border-radius:26px;padding:22px;overflow:hidden;
 .cd span{font-size:13px;font-weight:600;display:block;margin-top:4px}
 .cd .x{color:var(--dark)}
 .x{position:absolute;top:4px;right:4px;width:36px;height:36px;border:0;background:none;color:var(--mute);font-size:18px;border-radius:50%}
-#todos{list-style:none;margin:0;padding:0;overflow:auto;flex:1}
-#todos li{display:flex;align-items:center;border-bottom:1px solid var(--line)}
-#todos .t{flex:1;display:flex;align-items:center;gap:12px;text-align:left;background:none;border:0;min-height:48px;padding:6px 0;font-size:17px;font-weight:500}
-#todos .t i{width:26px;height:26px;border-radius:50%;border:2.5px solid var(--mint);flex:none}
-#todos li.done .t{color:var(--mute);text-decoration:line-through}
-#todos li.done i{background:var(--mint)}
-#todos .x{position:static}
 form.add{display:flex;gap:8px;margin-top:10px}
 input,select{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:10px 12px;font-size:16px;min-height:44px;width:100%}
 form.add input{width:auto;flex:1 1 0}
@@ -108,6 +101,13 @@ form.add .btn{flex:none}
 .btn{background:var(--yel);color:var(--dark);border:0;border-radius:14px;padding:0 16px;font-weight:700;min-height:44px;white-space:nowrap}
 .btn.ghost{background:var(--bg);color:var(--ink);border:1px solid var(--line)}
 .split{display:flex;flex-direction:column;min-height:0}
+#livehead{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#livehead h2{margin:0}
+#livetabs{display:flex;gap:6px}
+#livetabs button{background:var(--bg);color:var(--mute);border:1px solid var(--line);border-radius:99px;min-height:40px;padding:0 16px;font:700 14px 'Plus Jakarta Sans',sans-serif}
+#livetabs button.on{background:var(--mint);color:var(--dark);border-color:var(--mint)}
+#live{flex:1;min-height:200px;margin-top:10px;border-radius:20px;overflow:hidden;background:#000;position:relative}
+#live iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
 
 /* Bottom bar */
 #bar{grid-column:1/-1;display:flex;gap:14px;align-items:stretch;flex-wrap:wrap;justify-content:flex-end;min-height:84px}
@@ -169,9 +169,8 @@ code{font-size:13px;background:var(--bg);padding:2px 6px;border-radius:6px;overf
       <form class="add" id="cdform"><input id="cdlabel" placeholder="Countdown to…" aria-label="Countdown name" required><input id="cddate" type="date" aria-label="Date" required><button class="btn">Add</button></form>
     </div>
     <div class="split" style="flex:1">
-      <h2>To-do</h2>
-      <ul id="todos"></ul>
-      <form class="add" id="tdform"><input id="tdtext" placeholder="Add a to-do" aria-label="New to-do" required><button class="btn">Add</button></form>
+      <div id="livehead"><h2>Live</h2><div id="livetabs"><button id="tTraffic" class="on">Traffic</button><button id="tCam">Webcam</button></div></div>
+      <div id="live"><iframe id="liveF" title="Live traffic or webcam" allow="autoplay; fullscreen" loading="lazy"></iframe></div>
     </div>
   </section>
 
@@ -215,6 +214,10 @@ code{font-size:13px;background:var(--bg);padding:2px 6px;border-radius:6px;overf
       <div><label for="sLatLon">Latitude, longitude</label><input id="sLatLon" placeholder="38.90, -77.04"></div>
     </div>
 
+    <h3>Live card (traffic and webcam)</h3>
+    <label for="sCam">Webcam: paste a YouTube live link (leave empty for traffic only)</label><input id="sCam" placeholder="https://www.youtube.com/watch?v=…" autocomplete="off">
+    <p class="note">Traffic is a live map centered on the latitude and longitude above.</p>
+
     <h3>Calendar</h3>
     <label for="sCal">Calendar feed (your calendar Worker's address, with its key)</label><input id="sCal" placeholder="https://my-calendar.yourname.workers.dev/?key=…" autocomplete="off">
     <div class="acts"><span class="note" id="gState"></span></div>
@@ -249,7 +252,7 @@ const SKY_BASE='https://transitproject.online/';
 /* ---------- Saved state (this browser only) ---------- */
 const KEY='portalBoard.v1';
 const DEF={boardMin:1,skyMin:12,nudge:true,transit:'both',city:'dc',night:'sky',place:'Washington, DC',lat:38.9,lon:-77.04,
-  calUrl:'',spotifyId:'',spotify:null,autoFs:true,todos:[],cds:[]};
+  calUrl:'',spotifyId:'',spotify:null,autoFs:true,cam:'',liveTab:'traffic',cds:[]};
 let S;try{S={...DEF,...JSON.parse(localStorage.getItem(KEY)||'{}')}}catch{S={...DEF}}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
 
@@ -464,25 +467,42 @@ function drawCds(){
   const list=S.cds.map(c=>({...c,n:Math.round((parseDate(c.date)-t)/864e5)})).filter(c=>c.n>=0).sort((a,b)=>a.n-b.n);
   $('cds').innerHTML=list.length?list.map((c,i)=>`<div class="cd c${i%4}"><b>${c.n===0?'Today':c.n}</b><span>${c.n===0?'':c.n===1?'day · ':'days · '}${esc(c.label)}</span><button class="x" data-cd="${esc(c.id)}" aria-label="Remove countdown">×</button></div>`).join(''):'<div class="note">No countdowns yet.</div>';
 }
-function drawTodos(){
-  const list=[...S.todos].sort((a,b)=>(a.done-b.done)||(a.created-b.created));
-  $('todos').innerHTML=list.length?list.map(x=>`<li class="${x.done?'done':''}"><button class="t" data-td="${esc(x.id)}"><i></i>${esc(x.text)}</button><button class="x" data-del="${esc(x.id)}" aria-label="Delete to-do">×</button></li>`).join(''):'<li class="note" style="padding:10px 0">All clear.</li>';
-}
-$('tdform').onsubmit=e=>{e.preventDefault();const v=$('tdtext').value.trim();if(!v)return;S.todos.push({id:newId(),text:v,done:false,created:Date.now()});$('tdtext').value='';save();drawTodos()};
 $('cdform').onsubmit=e=>{e.preventDefault();const l=$('cdlabel').value.trim(),d=$('cddate').value;if(!l||!d)return;S.cds.push({id:newId(),label:l,date:d});$('cdlabel').value='';$('cddate').value='';save();drawCds()};
 document.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
-  if(b.dataset.td){const x=S.todos.find(t=>t.id===b.dataset.td);if(x)x.done=!x.done;save();drawTodos()}
-  else if(b.dataset.del){S.todos=S.todos.filter(t=>t.id!==b.dataset.del);save();drawTodos()}
-  else if(b.dataset.cd){S.cds=S.cds.filter(c=>c.id!==b.dataset.cd);save();drawCds()}
+  if(b.dataset.cd){S.cds=S.cds.filter(c=>c.id!==b.dataset.cd);save();drawCds()}
 });
+
+/* ---------- Live card: traffic map + webcam ---------- */
+function camSrc(u){
+  u=(u||'').trim();if(!u)return '';
+  const q='autoplay=1&mute=1&controls=0&playsinline=1&rel=0';
+  let m;
+  if((m=u.match(/youtube\.com\/channel\/(UC[\w-]+)/)))return `https://www.youtube.com/embed/live_stream?channel=${m[1]}&${q}`;
+  if((m=u.match(/(?:v=|youtu\.be\/|\/live\/|\/embed\/)([\w-]{11})/)))return `https://www.youtube.com/embed/${m[1]}?${q}`;
+  return /^https:\/\//.test(u)?u:'';
+}
+function trafficSrc(){return `https://embed.waze.com/iframe?zoom=12&lat=${(+S.lat).toFixed(4)}&lon=${(+S.lon).toFixed(4)}&ct=livemap`}
+let liveShown='',liveTouched=0;
+function drawLive(force){
+  const cam=camSrc(S.cam);
+  if(S.liveTab==='cam'&&!cam)S.liveTab='traffic';
+  $('tCam').classList.toggle('hide',!cam);
+  $('tTraffic').classList.toggle('on',S.liveTab==='traffic');$('tCam').classList.toggle('on',S.liveTab==='cam');
+  const want=S.liveTab==='cam'?cam:trafficSrc();
+  if(force||liveShown!==want){if(liveShown!==want){$('liveF').src=want;liveShown=want}}
+}
+function setLive(t,manual){S.liveTab=t;if(manual)liveTouched=Date.now();save();drawLive()}
+function autoLive(){if(mode!=='board'||!camSrc(S.cam)||Date.now()-liveTouched<120000)return;setLive(S.liveTab==='cam'?'traffic':'cam')}
+$('tTraffic').onclick=()=>setLive('traffic',true);
+$('tCam').onclick=()=>setLive('cam',true);
 
 /* ---------- Settings ---------- */
 $('sCity').innerHTML=CITIES.map(([v,n])=>`<option value="${v}">${n}</option>`).join('');
 $('redir').textContent=REDIRECT;
 function openSet(){
   $('sBoard').value=S.boardMin;$('sSky').value=S.skyMin;$('sCity').value=S.city;$('sTransit').value=S.transit;$('sNight').value=S.night;$('sNudge').value=S.nudge?'1':'0';
-  $('sPlace').value=S.place;$('sLatLon').value=`${S.lat}, ${S.lon}`;$('sCal').value=S.calUrl;$('sFs').value=S.autoFs?'1':'0';$('sSpotify').value=S.spotifyId;
+  $('sPlace').value=S.place;$('sCam').value=S.cam;$('sLatLon').value=`${S.lat}, ${S.lon}`;$('sCal').value=S.calUrl;$('sFs').value=S.autoFs?'1':'0';$('sSpotify').value=S.spotifyId;
   $('gState').textContent=calOk?'Calendar connected':(S.calUrl?'Not loading yet':'Not set up');$('sState').textContent=S.spotify?'Connected':'Not connected';
   paused=true;$('set').classList.remove('hide');
 }
@@ -490,9 +510,9 @@ function readSet(){
   S.boardMin=Math.max(.5,+$('sBoard').value||DEF.boardMin);S.skyMin=Math.max(.5,+$('sSky').value||DEF.skyMin);
   S.city=$('sCity').value;S.transit=$('sTransit').value;S.night=$('sNight').value;S.nudge=$('sNudge').value==='1';S.place=$('sPlace').value.trim()||DEF.place;
   const ll=$('sLatLon').value.split(',').map(Number);if(ll.length===2&&ll.every(isFinite)){S.lat=ll[0];S.lon=ll[1]}
-  S.calUrl=$('sCal').value.trim();S.autoFs=$('sFs').value==='1';S.spotifyId=$('sSpotify').value.trim();save();
+  S.cam=$('sCam').value.trim();S.calUrl=$('sCal').value.trim();S.autoFs=$('sFs').value==='1';S.spotifyId=$('sSpotify').value.trim();save();
 }
-function closeSet(){$('set').classList.add('hide');paused=false;until=Date.now()+(mode!=='board'?S.skyMin:S.boardMin)*60000;skyLoaded&&(skyLoaded='');cityLoaded&&(cityLoaded='');if(mode!=='board')show(transitViews().includes(mode)?mode:transitViews()[0]);loadWeather();loadCalendar()}
+function closeSet(){$('set').classList.add('hide');paused=false;until=Date.now()+(mode!=='board'?S.skyMin:S.boardMin)*60000;skyLoaded&&(skyLoaded='');cityLoaded&&(cityLoaded='');if(mode!=='board')show(transitViews().includes(mode)?mode:transitViews()[0]);loadWeather();loadCalendar();drawLive(true)}
 $('gear').onclick=openSet;
 $('setClose').onclick=closeSet;
 $('setSave').onclick=()=>{readSet();closeSet()};
@@ -537,7 +557,7 @@ setInterval(()=>{const n=new Date();if(n.getHours()===3&&n.getMinutes()===30&&pe
 (async()=>{
   await handleReturn();
   tick();setInterval(tick,1000);
-  drawCds();drawTodos();drawNP();
+  drawCds();drawNP();drawLive(true);setInterval(autoLive,45000);
   loadWeather();setInterval(loadWeather,15*60000);
   loadCalendar();setInterval(loadCalendar,10*60000);
   setInterval(()=>{drawAgenda();drawTrip()},60000);
