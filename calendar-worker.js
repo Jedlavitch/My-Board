@@ -56,11 +56,13 @@ export default {
     if (request.method !== "GET") return new Response("Method not allowed", { status: 405, headers: CORS });
 
     const key = new URL(request.url).searchParams.get("key") || "";
-    if (!env.KEY || !sameKey(key, env.KEY)) {
+    const secret = env.KEY ?? env.Key ?? env.key;
+    if (!secret || !sameKey(key, secret)) {
       return new Response("Forbidden", { status: 403, headers: CORS });
     }
 
-    const cals = parseCalendars(env.CALENDARS);
+    // Secret names are case-sensitive in Cloudflare; accept the common spellings.
+    const cals = parseCalendars(env.CALENDARS ?? env.Calendars ?? env.calendars);
     const calendars = await Promise.all(
       cals.map(async (c) => {
         try {
