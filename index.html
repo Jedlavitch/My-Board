@@ -248,7 +248,7 @@ const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
 
 /* ---------- Sky view rotation ---------- */
 const CITIES=[['dc','Washington, DC'],['nyc','New York'],['philadelphia','Philadelphia'],['boston','Boston'],['chicago','Chicago'],['losangeles','Los Angeles'],['sanfrancisco','San Francisco'],['newjersey','New Jersey'],['amsterdam','Amsterdam'],['cologne','Cologne'],['stuttgart','Stuttgart'],['zurich','Zurich'],['rome','Rome']];
-let mode='sky',paused=false,until=0,skyLoaded='https://transitproject.online/night.html?city=dc';
+let mode='sky',paused=false,until=0,manualUntil=0,skyLoaded='https://transitproject.online/night.html?city=dc';
 const nudged=new Set();
 function upcoming(){
   // An event starting in the next 10 minutes that hasn't popped the board yet.
@@ -261,11 +261,13 @@ function show(m,manual){
   if(m==='sky'){const want=SKY_BASE+'night.html?city='+encodeURIComponent(S.city);if(skyLoaded!==want){$('sky').src=want;skyLoaded=want}}
   mode=m;document.body.classList.toggle('on-sky',m==='sky');
   until=Date.now()+(m==='sky'?S.skyMin:S.boardMin)*60000;
+  if(manual)manualUntil=until; // a tap wins over the overnight setting until its time is up
   if(manual&&m==='board'){refreshAll()}
 }
 function rotTick(){
   const n=isNight();document.body.classList.toggle('night',n&&mode==='board');
-  if(n&&S.night!=='rotate'){if(mode!==S.night)show(S.night);updNext();return}
+  if(n&&S.night!=='rotate'&&Date.now()>=manualUntil){if(mode!==S.night)show(S.night);updNext();return}
+  if(n&&S.night!=='rotate'){if(Date.now()>=until)show(S.night);updNext();return}
   if(!paused&&mode==='sky'&&S.nudge){const e=upcoming();if(e){nudged.add(e.k);show('board');updNext();return}}
   if(!paused&&Date.now()>=until){
     show(mode==='board'?'sky':'board');
@@ -275,7 +277,8 @@ function rotTick(){
 function updNext(){
   const s=Math.max(0,Math.round((until-Date.now())/1000)),t=s>=60?Math.ceil(s/60)+' min':s+' s';
   $('next').textContent=paused?'Paused':(mode==='board'?'in '+t:'');
-  $('pilltxt').textContent=paused?'Paused':'My board in '+t;
+  const quiet=isNight()&&S.night==='sky'&&Date.now()>=manualUntil;
+  $('pilltxt').textContent=paused?'Paused':quiet?'Overnight: sky view':'My board in '+t;
 }
 $('goSky').onclick=()=>show('sky',true);
 $('goBoard').onclick=()=>show('board',true);
