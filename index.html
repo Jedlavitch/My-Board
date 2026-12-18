@@ -1,0 +1,522 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0d1716">
+<meta name="robots" content="noindex">
+<title>My board</title>
+<script src="https://cdn.jsdelivr.net/npm/ical.js@1.5.0/build/ical.min.js" defer></script>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%228%22 fill=%22%23ff7a59%22/%3E%3Ccircle cx=%2216%22 cy=%2216%22 r=%227%22 fill=%22none%22 stroke=%22%230d1716%22 stroke-width=%223%22/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;600;800&family=Plus+Jakarta+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<!--
+  My board: a personal home screen for a smart display (built for a Facebook
+  Portal) that takes turns with Transit Project's sky view
+  (https://transitproject.online/night.html), shown in a frame.
+
+  Everything personal stays in this browser: client IDs, tokens, to-dos and
+  countdowns live in localStorage. The calendar comes from your own Worker and
+  Spotify data straight from Spotify with your own sign-in. Nothing
+  about the viewer is in this file or on our servers.
+
+  Setup is in the ⚙ panel. The calendar comes from calendar-worker.js (a
+  Cloudflare Worker that reads your private iCal links, so it never expires);
+  Spotify needs a client ID whose redirect URI is this page's exact address.
+-->
+<style>
+:root{color-scheme:dark;--bg:#0f0f1a;--panel:#1c1b2e;--line:#2d2b47;--ink:#fbf8ff;--mute:#a9a6c9;
+  --blue:#3a5bff;--pink:#ff4f8b;--yel:#ffd23f;--mint:#3ee6a8;--org:#ff7a3d;--acc:#ff4f8b;--sp:#1ed760;--dark:#14112a}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 'Plus Jakarta Sans',system-ui,sans-serif;overflow:hidden}
+h2{font:700 15px/1 'Plus Jakarta Sans',sans-serif;color:var(--mute);margin:0 0 12px}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+.note{font-size:13px;color:var(--mute)}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+#board,#sky{position:fixed;inset:0;transition:opacity 1.2s ease}
+#sky{border:0;width:100%;height:100%;background:#000;opacity:0;pointer-events:none}
+body.on-sky #sky{opacity:1;pointer-events:auto}
+body.on-sky #board{opacity:0;pointer-events:none}
+body.night #board{filter:brightness(.55)}
+
+#board{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1.25fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;gap:14px;padding:18px}
+section{background:var(--panel);border-radius:26px;padding:22px;overflow:hidden;display:flex;flex-direction:column}
+@media(max-width:900px){body{overflow:auto}#board{position:static;grid-template-columns:minmax(0,1fr);grid-template-rows:none}}
+
+/* Clock + weather: a solid cobalt block */
+#left{background:var(--blue)}
+#left .note,#left .row div{color:#dfe5ff}
+#clock{font:600 clamp(64px,8.6vw,114px)/.95 Sora,sans-serif;letter-spacing:-.04em}
+#clock small{font-size:.28em;font-weight:600;color:var(--yel);margin-left:.25em;letter-spacing:0}
+#date{font:600 22px/1.2 Sora,sans-serif;margin-top:10px;color:var(--yel)}
+.wx{margin-top:auto;padding-top:18px;border-top:2px solid rgba(255,255,255,.2)}
+.wxnow{display:flex;align-items:center;gap:14px}
+.wxnow svg{width:66px;height:66px;flex:none}
+#wtemp{font:300 60px/1 Sora,sans-serif}
+#wcond{font-weight:500}
+.row{display:flex;gap:6px;margin-top:14px}
+.row div{flex:1;text-align:center;font-size:13px;color:var(--mute)}
+.row b{display:block;color:var(--ink);font:600 17px Sora,sans-serif}
+.row svg{width:26px;height:26px;display:block;margin:4px auto}
+
+/* Calendar + travel */
+#trip{background:var(--pink);color:var(--dark);border-radius:20px;padding:14px 16px;margin-bottom:16px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center}
+#trip svg{width:34px;height:34px;color:var(--dark)}
+#trip b{font:600 19px/1.2 Sora,sans-serif;display:block}
+#trip small{color:rgba(20,17,42,.75);font-size:13px;font-weight:500;display:block}
+#trip .in{text-align:right;font:800 38px/1 Sora,sans-serif}
+#trip .in span{display:block;font:700 12px 'Plus Jakarta Sans',sans-serif;margin-top:4px}
+#agenda{overflow:auto;flex:1}
+.day{font:800 13px/1 Sora,sans-serif;color:var(--yel);margin:18px 0 8px;letter-spacing:.01em}
+.day:first-child{margin-top:0}
+.ev{display:grid;grid-template-columns:5.2em minmax(0,1fr);gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.ev:last-child{border:0}
+.ev time{font:600 15px Sora,sans-serif;color:var(--mute)}
+.ev b{font:600 19px/1.25 'Plus Jakarta Sans',sans-serif;display:block}
+.ev small{color:var(--mute);font-size:13px}
+.ev.now time{color:var(--pink)}
+.ev.now b{color:var(--pink)}
+.ev.past{opacity:.4}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:9px;vertical-align:1px}
+
+/* Countdowns + to-dos */
+#right{gap:18px}
+.cds{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px}
+.cd{border-radius:18px;padding:12px 14px;position:relative;color:var(--dark)}
+.cd.c0{background:var(--yel)}.cd.c1{background:var(--mint)}.cd.c2{background:var(--org)}.cd.c3{background:#b9a4ff}
+.cd b{font:800 40px/1 Sora,sans-serif;display:block}
+.cd span{font-size:13px;font-weight:600;display:block;margin-top:4px}
+.cd .x{color:var(--dark)}
+.x{position:absolute;top:4px;right:4px;width:36px;height:36px;border:0;background:none;color:var(--mute);font-size:18px;border-radius:50%}
+#todos{list-style:none;margin:0;padding:0;overflow:auto;flex:1}
+#todos li{display:flex;align-items:center;border-bottom:1px solid var(--line)}
+#todos .t{flex:1;display:flex;align-items:center;gap:12px;text-align:left;background:none;border:0;min-height:48px;padding:6px 0;font-size:17px;font-weight:500}
+#todos .t i{width:26px;height:26px;border-radius:50%;border:2.5px solid var(--mint);flex:none}
+#todos li.done .t{color:var(--mute);text-decoration:line-through}
+#todos li.done i{background:var(--mint)}
+#todos .x{position:static}
+form.add{display:flex;gap:8px;margin-top:10px}
+input,select{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:10px 12px;font-size:16px;min-height:44px;width:100%}
+form.add input{width:auto;flex:1 1 0}
+form.add input[type=date]{flex:0 1 140px}
+form.add .btn{flex:none}
+.btn{background:var(--yel);color:var(--dark);border:0;border-radius:14px;padding:0 16px;font-weight:700;min-height:44px;white-space:nowrap}
+.btn.ghost{background:var(--bg);color:var(--ink);border:1px solid var(--line)}
+.split{display:flex;flex-direction:column;min-height:0}
+
+/* Bottom bar */
+#bar{grid-column:1/-1;display:flex;gap:14px;align-items:stretch;flex-wrap:wrap}
+#np{flex:1 1 420px;background:var(--panel);border-radius:26px;padding:14px 18px;display:flex;align-items:center;gap:16px}
+#art{width:62px;height:62px;border-radius:14px;flex:none;background:var(--sp);display:grid;place-items:center;overflow:hidden}
+#art img{width:100%;height:100%;object-fit:cover}
+#art svg{width:26px;height:26px}
+#np b{font:600 19px/1.2 Sora,sans-serif;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#np span{color:var(--mute);font-size:14px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#prog{height:5px;background:var(--line);border-radius:3px;margin-top:8px;overflow:hidden}
+#prog i{display:block;height:100%;width:0;background:var(--sp);transition:width 1s linear}
+#ctl{display:flex;gap:10px}
+#ctl button{background:var(--panel);border:0;border-radius:26px;min-width:84px;padding:0 20px;display:flex;align-items:center;justify-content:center;gap:10px;font:600 17px Sora,sans-serif}
+#ctl svg{width:26px;height:26px}
+#goSky{background:var(--yel)!important;color:var(--dark)}
+#next{font:600 12px 'Plus Jakarta Sans',sans-serif;opacity:.7;display:block}
+
+#pill{position:fixed;right:16px;bottom:16px;z-index:5;display:none;gap:8px;align-items:center;background:rgba(15,15,26,.82);backdrop-filter:blur(8px);border-radius:99px;padding:6px 6px 6px 16px;font-size:14px;color:var(--mute)}
+body.on-sky #pill{display:flex}
+#pill button{background:var(--yel);color:var(--dark);border:0;border-radius:99px;min-height:44px;padding:0 18px;font-weight:700}
+
+#set{position:fixed;inset:0;z-index:10;background:rgba(0,0,0,.6);display:grid;place-items:center;padding:16px}
+#set .box{background:var(--panel);border-radius:26px;padding:24px;width:min(720px,100%);max-height:92vh;overflow:auto}
+#set h1{font:800 26px/1.1 Sora,sans-serif;margin:0 0 4px}
+#set h3{font:700 15px 'Plus Jakarta Sans',sans-serif;margin:22px 0 8px;color:var(--yel)}
+#set label{display:block;font-size:13px;color:var(--mute);margin:10px 0 4px}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 12px}
+.acts{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;align-items:center}
+code{font-size:13px;background:var(--bg);padding:2px 6px;border-radius:6px;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+
+<div id="board">
+  <section id="left">
+    <div id="clock">--:--</div>
+    <div id="date"></div>
+    <div class="wx">
+      <div class="wxnow"><span id="wicon"></span><div><div id="wtemp">--°</div><div id="wcond" class="note">Loading weather…</div></div></div>
+      <div class="row" id="whours"></div>
+      <div class="row" id="wdays"></div>
+    </div>
+  </section>
+
+  <section>
+    <div id="trip" class="hide"></div>
+    <h2>Calendar</h2>
+    <div id="agenda"><div class="note">Add your calendar feed in ⚙ to see your events.</div></div>
+  </section>
+
+  <section id="right">
+    <div class="split">
+      <h2>Countdowns</h2>
+      <div class="cds" id="cds"></div>
+      <form class="add" id="cdform"><input id="cdlabel" placeholder="Countdown to…" aria-label="Countdown name" required><input id="cddate" type="date" aria-label="Date" required><button class="btn">Add</button></form>
+    </div>
+    <div class="split" style="flex:1">
+      <h2>To-do</h2>
+      <ul id="todos"></ul>
+      <form class="add" id="tdform"><input id="tdtext" placeholder="Add a to-do" aria-label="New to-do" required><button class="btn">Add</button></form>
+    </div>
+  </section>
+
+  <div id="bar">
+    <div id="np">
+      <div id="art"><svg viewBox="0 0 24 24" fill="#fff"><path d="M9 18V6l11-2v12" stroke="#fff" stroke-width="2" fill="none"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg></div>
+      <div style="flex:1"><b id="track">Nothing playing</b><span id="artist">Spotify</span><div id="prog"><i></i></div></div>
+    </div>
+    <div id="ctl">
+      <button id="goSky" aria-label="Show sky view now"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M21 15.5v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V8.5l-8 5v2l8-2.5V18l-2 1.5V21l3.5-1 3.5 1v-1.5L13 18v-5z"/></svg><span>Sky<span id="next"></span></span></button>
+      <button id="pause" aria-label="Pause rotation"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></button>
+      <button id="fs" aria-label="Full screen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+      <button id="gear" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.8 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.8-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 14.1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 9.9 3V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.8 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.8H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+    </div>
+  </div>
+</div>
+
+<iframe id="sky" title="Sky view" allow="fullscreen; geolocation; autoplay"></iframe>
+<div id="pill"><span id="pilltxt"></span><button id="goBoard">My board</button></div>
+
+<div id="set" class="hide" role="dialog" aria-modal="true" aria-labelledby="setTitle">
+  <div class="box">
+    <h1 id="setTitle">My board settings</h1>
+    <p class="note">Saved in this browser only.</p>
+
+    <h3>Rotation</h3>
+    <div class="grid2">
+      <div><label for="sBoard">Show my board for (minutes)</label><input id="sBoard" type="number" min="0.5" step="0.5"></div>
+      <div><label for="sSky">Then sky view for (minutes)</label><input id="sSky" type="number" min="0.5" step="0.5"></div>
+      <div><label for="sCity">Sky view city</label><select id="sCity"></select></div>
+      <div><label for="sNight">Overnight (11 PM – 6 AM)</label><select id="sNight"><option value="rotate">Keep rotating, dimmed</option><option value="sky">Sky view only</option><option value="board">My board only</option></select></div>
+    </div>
+
+    <h3>Weather location</h3>
+    <div class="grid2">
+      <div><label for="sPlace">Place name</label><input id="sPlace"></div>
+      <div><label for="sLatLon">Latitude, longitude</label><input id="sLatLon" placeholder="38.90, -77.04"></div>
+    </div>
+
+    <h3>Calendar</h3>
+    <label for="sCal">Calendar feed (your calendar Worker's address, with its key)</label><input id="sCal" placeholder="https://my-calendar.yourname.workers.dev/?key=…" autocomplete="off">
+    <div class="acts"><span class="note" id="gState"></span></div>
+
+    <h3>Screen</h3>
+    <div class="grid2">
+      <div><label for="sFs">Full screen</label><select id="sFs"><option value="1">Go full screen on first tap</option><option value="0">Only with the button</option></select></div>
+      <div><label>&nbsp;</label><button class="btn ghost" id="fsNow" type="button" style="width:100%">Full screen now</button></div>
+    </div>
+
+    <h3>Spotify</h3>
+    <label for="sSpotify">Client ID</label><input id="sSpotify" autocomplete="off">
+    <div class="acts"><button class="btn" id="sConnect">Connect Spotify</button><button class="btn ghost" id="sOff">Disconnect</button><span class="note" id="sState"></span></div>
+
+    <p class="note" style="margin-top:18px">In your Spotify app, add this exact address as a redirect URI: <code id="redir"></code></p>
+    <div class="acts" style="margin-top:20px"><button class="btn" id="setSave">Save</button><button class="btn ghost" id="setClose">Close</button></div>
+  </div>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const dayKey=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const parseDate=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const fmtTime=d=>d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
+const REDIRECT=location.origin+location.pathname;
+const SKY_BASE='https://transitproject.online/';
+
+/* ---------- Saved state (this browser only) ---------- */
+const KEY='portalBoard.v1';
+const DEF={boardMin:2,skyMin:5,city:'dc',night:'rotate',place:'Washington, DC',lat:38.9,lon:-77.04,
+  calUrl:'',spotifyId:'',spotify:null,autoFs:true,todos:[],cds:[]};
+let S;try{S={...DEF,...JSON.parse(localStorage.getItem(KEY)||'{}')}}catch{S={...DEF}}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
+
+/* ---------- Sky view rotation ---------- */
+const CITIES=[['dc','Washington, DC'],['nyc','New York'],['philadelphia','Philadelphia'],['boston','Boston'],['chicago','Chicago'],['losangeles','Los Angeles'],['sanfrancisco','San Francisco'],['newjersey','New Jersey'],['amsterdam','Amsterdam'],['cologne','Cologne'],['stuttgart','Stuttgart'],['zurich','Zurich'],['rome','Rome']];
+let mode='board',paused=false,until=0,skyLoaded='';
+function isNight(){const h=new Date().getHours();return h>=23||h<6}
+function show(m,manual){
+  if(m==='sky'){const want=SKY_BASE+'night.html?city='+encodeURIComponent(S.city);if(skyLoaded!==want){$('sky').src=want;skyLoaded=want}}
+  mode=m;document.body.classList.toggle('on-sky',m==='sky');
+  until=Date.now()+(m==='sky'?S.skyMin:S.boardMin)*60000;
+  if(manual&&m==='board'){refreshAll()}
+}
+function rotTick(){
+  const n=isNight();document.body.classList.toggle('night',n&&mode==='board');
+  if(n&&S.night!=='rotate'){if(mode!==S.night)show(S.night);updNext();return}
+  if(!paused&&Date.now()>=until){
+    show(mode==='board'?'sky':'board');
+  }
+  updNext();
+}
+function updNext(){
+  const s=Math.max(0,Math.round((until-Date.now())/1000)),t=s>=60?Math.ceil(s/60)+' min':s+' s';
+  $('next').textContent=paused?'Paused':(mode==='board'?'in '+t:'');
+  $('pilltxt').textContent=paused?'Paused':'My board in '+t;
+}
+$('goSky').onclick=()=>show('sky',true);
+$('goBoard').onclick=()=>show('board',true);
+$('pause').onclick=()=>{paused=!paused;if(!paused)until=Date.now()+(mode==='sky'?S.skyMin:S.boardMin)*60000;$('pause').setAttribute('aria-label',paused?'Resume rotation':'Pause rotation');$('pause').style.color=paused?'var(--yel)':'';updNext()};
+
+/* ---------- Clock ---------- */
+function tick(){
+  const n=new Date();let h=n.getHours();const ap=h<12?'AM':'PM';h=h%12||12;
+  $('clock').innerHTML=`${h}:${pad(n.getMinutes())}<small>${ap}</small>`;
+  $('date').textContent=n.toLocaleDateString([], {weekday:'long',month:'long',day:'numeric'});
+}
+
+/* ---------- Weather (Open-Meteo, keyless) ---------- */
+const WMO={0:'Clear',1:'Mostly clear',2:'Partly cloudy',3:'Cloudy',45:'Fog',48:'Fog',51:'Light drizzle',53:'Drizzle',55:'Drizzle',56:'Freezing drizzle',57:'Freezing drizzle',61:'Light rain',63:'Rain',65:'Heavy rain',66:'Freezing rain',67:'Freezing rain',71:'Light snow',73:'Snow',75:'Heavy snow',77:'Snow grains',80:'Showers',81:'Showers',82:'Heavy showers',85:'Snow showers',86:'Snow showers',95:'Thunderstorm',96:'Thunderstorm',99:'Thunderstorm'};
+function icon(c,night){
+  c=Number(c);
+  const sun=night?'<path d="M15 3a8 8 0 1 0 6 13A7 7 0 0 1 15 3z" fill="#e8e3c4"/>':'<circle cx="12" cy="12" r="5" fill="#ffc46b"/><g stroke="#ffc46b" stroke-width="2" stroke-linecap="round"><path d="M12 1.5v2.5M12 20v2.5M1.5 12H4M20 12h2.5M4.6 4.6l1.8 1.8M17.6 17.6l1.8 1.8M4.6 19.4l1.8-1.8M17.6 6.4l1.8-1.8"/></g>';
+  const cloud=(f='#eef1ff')=>`<path d="M7 19a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.4 1.5A3.8 3.8 0 0 1 17.5 19z" fill="${f}"/>`;
+  let g;
+  if(c===0)g=sun;
+  else if(c<=2)g='<g transform="translate(-3 -3) scale(.8)">'+sun+'</g>'+cloud();
+  else if(c===3)g=cloud();
+  else if(c===45||c===48)g='<g stroke="#cfd8d6" stroke-width="2" stroke-linecap="round"><path d="M3 9h18M5 13h14M3 17h18"/></g>';
+  else if((c>=71&&c<=77)||c===85||c===86)g=cloud()+'<g fill="#fff"><circle cx="8" cy="22" r="1.2"/><circle cx="12" cy="21" r="1.2"/><circle cx="16" cy="22" r="1.2"/></g>';
+  else if(c>=95)g=cloud('#9aa7a5')+'<path d="M13 17l-3 5h3l-2 3" stroke="#ffc46b" stroke-width="2" fill="none"/>';
+  else g=cloud()+'<g stroke="#6fb8ff" stroke-width="2" stroke-linecap="round"><path d="M8 20l-1 3M12 20l-1 3M16 20l-1 3" stroke="#bfe6ff"/></g>';
+  return `<svg viewBox="0 0 24 25" aria-hidden="true">${g}</svg>`;
+}
+async function loadWeather(){
+  try{
+    const u=`https://api.open-meteo.com/v1/forecast?latitude=${(+S.lat).toFixed(3)}&longitude=${(+S.lon).toFixed(3)}&current=temperature_2m,weather_code,is_day&hourly=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min&temperature_unit=fahrenheit&timezone=auto&forecast_days=5`;
+    const w=await (await fetch(u)).json();
+    const c=w.current;
+    $('wicon').innerHTML=icon(c.weather_code,!c.is_day);
+    $('wtemp').textContent=Math.round(c.temperature_2m)+'°';
+    $('wcond').textContent=`${WMO[c.weather_code]||''} · H ${Math.round(w.daily.temperature_2m_max[0])}° L ${Math.round(w.daily.temperature_2m_min[0])}° · ${S.place}`;
+    const now=Date.now(),hs=[];
+    w.hourly.time.forEach((t,i)=>{const d=new Date(t);if(d>now&&hs.length<12)hs.push(i)});
+    $('whours').innerHTML=hs.filter((_,k)=>k%2===0).slice(0,5).map(i=>{const d=new Date(w.hourly.time[i]);let h=d.getHours();const l=(h%12||12)+(h<12?'a':'p');return `<div>${l}${icon(w.hourly.weather_code[i],!w.hourly.is_day[i])}<b>${Math.round(w.hourly.temperature_2m[i])}°</b></div>`}).join('');
+    $('wdays').innerHTML=w.daily.time.slice(1,5).map((t,i)=>`<div>${parseDate(t).toLocaleDateString([], {weekday:'short'})}${icon(w.daily.weather_code[i+1])}<b>${Math.round(w.daily.temperature_2m_max[i+1])}°</b>${Math.round(w.daily.temperature_2m_min[i+1])}°</div>`).join('');
+  }catch(e){$('wcond').textContent='Weather unavailable right now.'}
+}
+
+/* ---------- Calendar (iCal feeds through calendar-worker.js; never expires) ---------- */
+const TRAVEL=/\b(flight|fly|airlines?|amtrak|acela|northeast regional|train|marc|vre|greyhound|megabus|hotel|airbnb|rental car|hertz|avis)\b|\b[A-Z]{2}\s?\d{2,4}\b/i;
+let events=[],calOk=false;
+function waitICAL(){return new Promise(r=>{const t=setInterval(()=>{if(window.ICAL){clearInterval(t);r()}},100)})}
+async function loadCalendar(){
+  if(!S.calUrl)return;
+  if(!/^https:\/\//.test(S.calUrl)){$('agenda').innerHTML='<div class="note">The calendar feed address must start with https://</div>';return}
+  try{
+    const r=await fetch(S.calUrl,{cache:'no-store'});
+    if(r.status===401||r.status===403)throw new Error('key');
+    if(!r.ok)throw new Error('http');
+    const data=await r.json();await waitICAL();
+    const t0=new Date();t0.setHours(0,0,0,0);const t1=new Date(t0);t1.setDate(t1.getDate()+30);
+    const out=[],seen=new Set();
+    for(const c of data.calendars||[]){
+      if(!c.ics)continue;
+      let comp;try{comp=new ICAL.Component(ICAL.parse(c.ics))}catch{continue}
+      for(const tz of comp.getAllSubcomponents('vtimezone')){try{ICAL.TimezoneService.register(new ICAL.Timezone(tz))}catch{}}
+      const holiday=/holiday/i.test(c.name||'');
+      const masters={},exc=[];
+      for(const ve of comp.getAllSubcomponents('vevent')){
+        if((ve.getFirstPropertyValue('status')||'').toUpperCase()==='CANCELLED')continue;
+        const ev=new ICAL.Event(ve);
+        if(ev.isRecurrenceException())exc.push(ev);else masters[ev.uid]=ev;
+      }
+      for(const ev of exc){const m=masters[ev.uid];if(m)m.relateException(ev)}
+      const push=(st,en,item)=>{
+        const allDay=st.isDate,s=st.toJSDate(),e=en?en.toJSDate():s;
+        if(e<=t0||s>=t1)return;
+        const k=(item.summary||'')+s.getTime();if(seen.has(k))return;seen.add(k);
+        out.push({t:item.summary||'(No title)',loc:item.location||'',s,en:e,allDay,color:c.color||'#3ee6a8',travel:!holiday&&TRAVEL.test(item.summary||'')});
+      };
+      for(const ev of Object.values(masters)){
+        if(ev.isRecurring()){
+          const it=ev.iterator();let n,guard=0;
+          while((n=it.next())&&guard++<3000){
+            if(n.toJSDate()>=t1)break;
+            const d=ev.getOccurrenceDetails(n);push(d.startDate,d.endDate,d.item);
+          }
+        }else push(ev.startDate,ev.endDate,ev);
+      }
+    }
+    events=out.sort((a,b)=>(a.allDay===b.allDay?a.s-b.s:a.allDay?-1:1));
+    calOk=true;drawAgenda();drawTrip();
+  }catch(err){
+    if(!calOk||err.message==='key')$('agenda').innerHTML=`<div class="note">${err.message==='key'?'The calendar feed refused the key. Check the address in ⚙.':'Couldn’t load your calendar. Trying again soon.'}</div>`;
+  }
+}
+function drawAgenda(){
+  if(!calOk)return;
+  const now=new Date(),today=new Date(now.getFullYear(),now.getMonth(),now.getDate());
+  let html='';
+  for(let i=0;i<3;i++){
+    const d=new Date(today);d.setDate(d.getDate()+i);const nx=new Date(d);nx.setDate(nx.getDate()+1);
+    const evs=events.filter(e=>e.s<nx&&e.en>d&&(e.allDay||e.s>=d||i===0));
+    if(i===2&&!evs.length)continue;
+    html+=`<div class="day">${i===0?'Today':i===1?'Tomorrow':esc(d.toLocaleDateString([], {weekday:'long'}))}</div>`;
+    if(!evs.length)html+='<div class="note" style="padding:8px 0">Nothing scheduled</div>';
+    for(const e of evs){
+      const cls=!e.allDay&&e.en<now?'past':(!e.allDay&&e.s<=now&&e.en>now?'now':'');
+      html+=`<div class="ev ${cls}"><time>${e.allDay?'All day':esc(fmtTime(e.s))}</time><div><b><span class="dot" style="background:${esc(e.color)}"></span>${esc(e.t)}</b>${e.loc?`<small>${esc(e.loc)}</small>`:''}</div></div>`;
+    }
+  }
+  $('agenda').innerHTML=html;
+}
+function drawTrip(){
+  const now=new Date();
+  const t=events.find(e=>e.travel&&e.en>now);
+  if(!t){$('trip').classList.add('hide');return}
+  const t0=new Date();t0.setHours(0,0,0,0);
+  const sd=new Date(t.s);sd.setHours(0,0,0,0);
+  const days=Math.round((sd-t0)/864e5);
+  const plane=/flight|fly|air|\b[A-Z]{2}\s?\d{2,4}\b/i.test(t.t);
+  const ic=plane?'<path d="M21 15.5v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V8.5l-8 5v2l8-2.5V18l-2 1.5V21l3.5-1 3.5 1v-1.5L13 18v-5z" fill="currentColor"/>':'<rect x="5" y="3" width="14" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5 11h14M9 21l-2-4M15 21l2-4" stroke="currentColor" stroke-width="2" fill="none"/>';
+  const when=t.allDay?t.s.toLocaleDateString([], {weekday:'short',month:'short',day:'numeric'}):t.s.toLocaleDateString([], {weekday:'short',month:'short',day:'numeric'})+' · '+fmtTime(t.s);
+  const big=t.s<=now?'Now':days===0?'Today':days;
+  $('trip').innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true">${ic}</svg><div><b>${esc(t.t)}</b><small>${esc(when)}${t.loc?' · '+esc(t.loc):''}</small></div><div class="in">${esc(big)}<span>${typeof big==='number'?(big===1?'day':'days'):'next trip'}</span></div>`;
+  $('trip').classList.remove('hide');
+}
+
+/* ---------- Spotify (PKCE, refresh tokens) ---------- */
+const b64u=buf=>btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+async function spotifyAuth(){
+  if(!S.spotifyId)return;
+  const v=b64u(crypto.getRandomValues(new Uint8Array(48)));
+  try{sessionStorage.setItem('portalSpVerifier',v)}catch{}
+  const ch=b64u(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(v)));
+  const p=new URLSearchParams({response_type:'code',client_id:S.spotifyId,scope:'user-read-currently-playing user-read-playback-state',code_challenge_method:'S256',code_challenge:ch,redirect_uri:REDIRECT,state:'spotify'});
+  location.assign('https://accounts.spotify.com/authorize?'+p);
+}
+async function spToken(body){
+  const r=await fetch('https://accounts.spotify.com/api/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:S.spotifyId,...body})});
+  if(!r.ok)throw new Error('token '+r.status);
+  const j=await r.json();
+  S.spotify={token:j.access_token,refresh:j.refresh_token||S.spotify?.refresh,exp:Date.now()+j.expires_in*1000};save();
+}
+let np=null,npAt=0;
+async function loadNP(){
+  if(!S.spotify)return;
+  try{
+    if(S.spotify.exp-Date.now()<60000)await spToken({grant_type:'refresh_token',refresh_token:S.spotify.refresh});
+    const r=await fetch('https://api.spotify.com/v1/me/player/currently-playing?additional_types=episode',{headers:{Authorization:'Bearer '+S.spotify.token}});
+    if(r.status===204){np=null}
+    else if(r.ok){const j=await r.json();const it=j.item;
+      np=it?{name:it.name,artist:(it.artists||[]).map(a=>a.name).join(', ')||it.show?.name||'',img:(it.album?.images||it.images||[]).slice(-2)[0]?.url||'',playing:j.is_playing,prog:j.progress_ms,dur:it.duration_ms}:null}
+    else if(r.status===401){S.spotify.exp=0;save()}
+    npAt=Date.now();drawNP();
+  }catch(e){if(/token 4/.test(e.message)){S.spotify=null;save();$('artist').textContent='Spotify disconnected: reconnect in ⚙'}}
+}
+let lastImg='';
+function drawNP(){
+  if(!np){$('track').textContent='Nothing playing';$('artist').textContent=S.spotify?'Spotify':'Connect Spotify in ⚙';$('prog').firstElementChild.style.width='0';if(lastImg){lastImg='';$('art').innerHTML=artFallback}return}
+  $('track').textContent=np.name;
+  $('artist').textContent=np.artist+(np.playing?'':' · Paused');
+  if(np.img!==lastImg){lastImg=np.img;if(/^https:\/\//.test(np.img)){const im=new Image();im.alt='';im.src=np.img;$('art').replaceChildren(im)}else $('art').innerHTML=artFallback}
+  if(np.dur){const p=Math.min(1,(np.prog+(np.playing?Date.now()-npAt:0))/np.dur);$('prog').firstElementChild.style.width=(p*100)+'%'}
+}
+const artFallback=$('art').innerHTML;
+
+/* ---------- Countdowns + to-dos (stored in this browser) ---------- */
+const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+function drawCds(){
+  const t=new Date();t.setHours(0,0,0,0);
+  const list=S.cds.map(c=>({...c,n:Math.round((parseDate(c.date)-t)/864e5)})).filter(c=>c.n>=0).sort((a,b)=>a.n-b.n);
+  $('cds').innerHTML=list.length?list.map((c,i)=>`<div class="cd c${i%4}"><b>${c.n===0?'Today':c.n}</b><span>${c.n===0?'':c.n===1?'day · ':'days · '}${esc(c.label)}</span><button class="x" data-cd="${esc(c.id)}" aria-label="Remove countdown">×</button></div>`).join(''):'<div class="note">No countdowns yet.</div>';
+}
+function drawTodos(){
+  const list=[...S.todos].sort((a,b)=>(a.done-b.done)||(a.created-b.created));
+  $('todos').innerHTML=list.length?list.map(x=>`<li class="${x.done?'done':''}"><button class="t" data-td="${esc(x.id)}"><i></i>${esc(x.text)}</button><button class="x" data-del="${esc(x.id)}" aria-label="Delete to-do">×</button></li>`).join(''):'<li class="note" style="padding:10px 0">All clear.</li>';
+}
+$('tdform').onsubmit=e=>{e.preventDefault();const v=$('tdtext').value.trim();if(!v)return;S.todos.push({id:newId(),text:v,done:false,created:Date.now()});$('tdtext').value='';save();drawTodos()};
+$('cdform').onsubmit=e=>{e.preventDefault();const l=$('cdlabel').value.trim(),d=$('cddate').value;if(!l||!d)return;S.cds.push({id:newId(),label:l,date:d});$('cdlabel').value='';$('cddate').value='';save();drawCds()};
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.td){const x=S.todos.find(t=>t.id===b.dataset.td);if(x)x.done=!x.done;save();drawTodos()}
+  else if(b.dataset.del){S.todos=S.todos.filter(t=>t.id!==b.dataset.del);save();drawTodos()}
+  else if(b.dataset.cd){S.cds=S.cds.filter(c=>c.id!==b.dataset.cd);save();drawCds()}
+});
+
+/* ---------- Settings ---------- */
+$('sCity').innerHTML=CITIES.map(([v,n])=>`<option value="${v}">${n}</option>`).join('');
+$('redir').textContent=REDIRECT;
+function openSet(){
+  $('sBoard').value=S.boardMin;$('sSky').value=S.skyMin;$('sCity').value=S.city;$('sNight').value=S.night;
+  $('sPlace').value=S.place;$('sLatLon').value=`${S.lat}, ${S.lon}`;$('sCal').value=S.calUrl;$('sFs').value=S.autoFs?'1':'0';$('sSpotify').value=S.spotifyId;
+  $('gState').textContent=calOk?'Calendar connected':(S.calUrl?'Not loading yet':'Not set up');$('sState').textContent=S.spotify?'Connected':'Not connected';
+  paused=true;$('set').classList.remove('hide');
+}
+function readSet(){
+  S.boardMin=Math.max(.5,+$('sBoard').value||DEF.boardMin);S.skyMin=Math.max(.5,+$('sSky').value||DEF.skyMin);
+  S.city=$('sCity').value;S.night=$('sNight').value;S.place=$('sPlace').value.trim()||DEF.place;
+  const ll=$('sLatLon').value.split(',').map(Number);if(ll.length===2&&ll.every(isFinite)){S.lat=ll[0];S.lon=ll[1]}
+  S.calUrl=$('sCal').value.trim();S.autoFs=$('sFs').value==='1';S.spotifyId=$('sSpotify').value.trim();save();
+}
+function closeSet(){$('set').classList.add('hide');paused=false;until=Date.now()+S.boardMin*60000;skyLoaded&&(skyLoaded='');loadWeather();loadCalendar()}
+$('gear').onclick=openSet;
+$('setClose').onclick=closeSet;
+$('setSave').onclick=()=>{readSet();closeSet()};
+$('sConnect').onclick=()=>{readSet();if(!S.spotifyId){$('sState').textContent='Paste a client ID first';return}spotifyAuth()};
+$('sOff').onclick=()=>{S.spotify=null;save();np=null;$('sState').textContent='Disconnected';drawNP()};
+
+/* ---------- Returning from Spotify sign-in ---------- */
+async function handleReturn(){
+  const q=new URLSearchParams(location.search);
+  if(q.get('state')==='spotify'){
+    let v='';try{v=sessionStorage.getItem('portalSpVerifier')||''}catch{}
+    if(q.get('code')&&v){try{await spToken({grant_type:'authorization_code',code:q.get('code'),redirect_uri:REDIRECT,code_verifier:v})}catch{}}
+    history.replaceState(null,'',REDIRECT);
+  }
+}
+
+function refreshAll(){loadCalendar();loadNP()}
+
+/* ---------- Full screen + keep the screen awake ---------- */
+const fsEl=()=>document.fullscreenElement||document.webkitFullscreenElement;
+function goFs(){
+  const el=document.documentElement,f=el.requestFullscreen||el.webkitRequestFullscreen;
+  if(!f||fsEl())return;
+  try{const p=f.call(el,{navigationUI:'hide'});p&&p.catch&&p.catch(()=>{})}catch{}
+}
+function toggleFs(){
+  if(fsEl()){const x=document.exitFullscreen||document.webkitExitFullscreen;x&&x.call(document)}else goFs();
+}
+$('fs').onclick=e=>{e.stopPropagation();toggleFs()};
+$('fsNow').onclick=()=>{goFs()};
+document.addEventListener('pointerdown',e=>{if(S.autoFs&&!fsEl()&&!e.target.closest('#set,#gear,#fs'))goFs()},true);
+let lock=null;
+async function keepAwake(){
+  try{if('wakeLock' in navigator&&document.visibilityState==='visible'&&!lock){lock=await navigator.wakeLock.request('screen');lock.addEventListener('release',()=>{lock=null})}}catch{}
+}
+document.addEventListener('visibilitychange',keepAwake);
+document.addEventListener('pointerdown',keepAwake);
+/* A display left up for days: reload once a night (3:30 AM) so it never goes stale. */
+setInterval(()=>{const n=new Date();if(n.getHours()===3&&n.getMinutes()===30&&performance.now()>3600000)location.reload()},30000);
+
+/* ---------- Start ---------- */
+(async()=>{
+  await handleReturn();
+  tick();setInterval(tick,1000);
+  drawCds();drawTodos();drawNP();
+  loadWeather();setInterval(loadWeather,15*60000);
+  loadCalendar();setInterval(loadCalendar,10*60000);
+  setInterval(()=>{drawAgenda();drawTrip()},60000);
+  loadNP();setInterval(loadNP,15000);setInterval(()=>{if(np)drawNP()},1000);
+  until=Date.now()+S.boardMin*60000;
+  setInterval(rotTick,1000);rotTick();keepAwake();
+})();
+}
+</script>
+</body>
+</html>
