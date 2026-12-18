@@ -255,7 +255,7 @@ const SKY_BASE='https://transitproject.online/';
 /* ---------- Saved state (this browser only) ---------- */
 const KEY='portalBoard.v1';
 const DEF={boardMin:1,skyMin:12,nudge:true,transit:'both',city:'dc',night:'sky',place:'Washington, DC',lat:38.9,lon:-77.04,
-  calUrl:'',spotifyId:'',spotify:null,autoFs:true,cams:'Whitetail Summit | https://live9.brownrice.com:444/whitetailsummit/whitetailsummit.stream/main_playlist.m3u8\nWhitetail Experts Choice | https://live8.brownrice.com:444/whitetail2/whitetail2.stream/main_playlist.m3u8\nWashington DC | https://api.wetmet.net/widgets/stream/frame.php?uid=b509d8beb95f040327934350a414c1e9\nPhiladelphia | https://api.wetmet.net/widgets/stream/frame.php?uid=c718cb2facc21bc5f8fb846f0caef2e0',liveTab:'traffic',cds:[]};
+  calUrl:'',spotifyId:'',spotify:null,autoFs:true,cams:'Whitetail Snow Tubing | https://live8.brownrice.com:444/whitetail1/whitetail1.stream/main_playlist.m3u8\nWhitetail Experts Choice | https://live8.brownrice.com:444/whitetail2/whitetail2.stream/main_playlist.m3u8\nWashington DC | https://api.wetmet.net/widgets/stream/frame.php?uid=b509d8beb95f040327934350a414c1e9\nPhiladelphia | https://api.wetmet.net/widgets/stream/frame.php?uid=c718cb2facc21bc5f8fb846f0caef2e0',liveTab:'traffic',cds:[]};
 let S;try{S={...DEF,...JSON.parse(localStorage.getItem(KEY)||'{}')}}catch{S={...DEF}}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
 
@@ -488,7 +488,7 @@ function camSrc(u){
   if((m=u.match(/youtube\.com\/channel\/(UC[\w-]+)/)))return `https://www.youtube.com/embed/live_stream?channel=${m[1]}&${q}`;
   if((m=u.match(/(?:v=|youtu\.be\/|\/live\/|\/embed\/)([\w-]{11})(?:[?&]|$)/))&&/youtu/.test(u))return `https://www.youtube.com/embed/${m[1]}?${q}`;
   if(u.startsWith('//'))u='https:'+u;
-  if((m=u.match(/player\.brownrice\.com\/embed\/(\w+)/))){const h={whitetailsummit:'live9',whitetail2:'live8'}[m[1]];if(h)u=`https://${h}.brownrice.com:444/${m[1]}/${m[1]}.stream/main_playlist.m3u8`}
+  if((m=u.match(/player\.brownrice\.com\/embed\/(\w+)/))){const h={whitetail2:'live8',whitetail1:'live8'}[m[1]];if(h)u=`https://${h}.brownrice.com:444/${m[1]}/${m[1]}.stream/main_playlist.m3u8`}
   return /^https:\/\//.test(u)?u:'';
 }
 function camList(){
