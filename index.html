@@ -42,9 +42,9 @@ button{cursor:pointer}
 #sky,#city{border:0;width:100%;height:100%;background:#000;opacity:0;pointer-events:none}
 body.on-sky #sky,body.on-city #city{opacity:1;pointer-events:auto}
 body.on-sky #board,body.on-city #board{opacity:0;pointer-events:none}
-body.night #board{filter:brightness(.55)}
+body.night #board{filter:brightness(.8) saturate(1.1)}
 
-#board{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1.25fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;gap:14px;padding:18px}
+#board{display:grid;grid-template-columns:minmax(0,.95fr) minmax(0,1fr) minmax(0,1.55fr);grid-template-rows:minmax(0,1fr) auto;gap:14px;padding:18px}
 section{background:var(--panel);border-radius:26px;padding:22px;overflow:hidden;display:flex;flex-direction:column}
 @media(max-width:900px){body{overflow:auto}#board{position:static;grid-template-columns:minmax(0,1fr);grid-template-rows:none}}
 
