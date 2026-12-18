@@ -38,10 +38,10 @@ button{cursor:pointer}
 .hide{display:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
-#board,#sky{position:fixed;inset:0;transition:opacity 1.2s ease}
-#sky{border:0;width:100%;height:100%;background:#000;opacity:0;pointer-events:none}
-body.on-sky #sky{opacity:1;pointer-events:auto}
-body.on-sky #board{opacity:0;pointer-events:none}
+#board,#sky,#city{position:fixed;inset:0;transition:opacity 1.2s ease}
+#sky,#city{border:0;width:100%;height:100%;background:#000;opacity:0;pointer-events:none}
+body.on-sky #sky,body.on-city #city{opacity:1;pointer-events:auto}
+body.on-sky #board,body.on-city #board{opacity:0;pointer-events:none}
 body.night #board{filter:brightness(.55)}
 
 #board{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1.25fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;gap:14px;padding:18px}
@@ -125,9 +125,13 @@ form.add .btn{flex:none}
 #goSky{background:var(--yel)!important;color:var(--dark)}
 #next{font:600 12px 'Plus Jakarta Sans',sans-serif;opacity:.7;display:block}
 
-#pill{position:fixed;right:16px;bottom:16px;z-index:5;display:none;gap:8px;align-items:center;background:rgba(15,15,26,.82);backdrop-filter:blur(8px);border-radius:99px;padding:6px 6px 6px 16px;font-size:14px;color:var(--mute)}
-body.on-sky #pill{display:flex}
-#pill button{background:var(--yel);color:var(--dark);border:0;border-radius:99px;min-height:44px;padding:0 18px;font-weight:700}
+#pill{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);z-index:5;display:none;gap:8px;align-items:center;background:rgba(15,15,26,.86);backdrop-filter:blur(8px);border-radius:99px;padding:7px;font-size:13px;color:var(--mute);box-shadow:0 6px 24px rgba(0,0,0,.4)}
+#pilltxt{padding:0 6px 0 10px;white-space:nowrap}
+body.on-sky #pill,body.on-city #pill{display:flex}
+#pill .alt{background:rgba(255,255,255,.12);color:var(--ink)}
+#pill button{background:var(--yel);color:var(--dark);border:0;border-radius:99px;min-height:56px;padding:0 22px;font:700 18px 'Plus Jakarta Sans',sans-serif;display:flex;align-items:center;gap:8px}
+#pill button svg{width:24px;height:24px}
+#pill .alt{font-size:15px;min-height:56px}
 
 #set{position:fixed;inset:0;z-index:10;background:rgba(0,0,0,.6);display:grid;place-items:center;padding:16px}
 #set .box{background:var(--panel);border-radius:26px;padding:24px;width:min(720px,100%);max-height:92vh;overflow:auto}
@@ -178,6 +182,7 @@ code{font-size:13px;background:var(--bg);padding:2px 6px;border-radius:6px;overf
     </div>
     <div id="ctl">
       <button id="goSky" aria-label="Show sky view now"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M21 15.5v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V8.5l-8 5v2l8-2.5V18l-2 1.5V21l3.5-1 3.5 1v-1.5L13 18v-5z"/></svg><span>Sky<span id="next"></span></span></button>
+      <button id="goCity" aria-label="Show the city map now"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg><span>Map</span></button>
       <button id="pause" aria-label="Pause rotation"><svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></button>
       <button id="fs" aria-label="Full screen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
       <button id="gear" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.8 1.2V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-2.8-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 14.1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 9.9 3V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 2.8 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0 1.2 2.8H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
@@ -186,7 +191,8 @@ code{font-size:13px;background:var(--bg);padding:2px 6px;border-radius:6px;overf
 </div>
 
 <iframe id="sky" title="Sky view" src="https://transitproject.online/night.html?city=dc" allow="fullscreen; geolocation; autoplay"></iframe>
-<div id="pill"><span id="pilltxt"></span><button id="goBoard">My board</button></div>
+<iframe id="city" title="City map" allow="fullscreen; geolocation; autoplay"></iframe>
+<div id="pill"><button id="goBoard" aria-label="Go to my board"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3 2 11.5h3V21h5.5v-6h3v6H19v-9.5h3z"/></svg>Home</button><button id="goAlt" class="alt">City map</button><span id="pilltxt"></span></div>
 
 <div id="set" class="hide" role="dialog" aria-modal="true" aria-labelledby="setTitle">
   <div class="box">
@@ -196,8 +202,9 @@ code{font-size:13px;background:var(--bg);padding:2px 6px;border-radius:6px;overf
     <h3>Rotation</h3>
     <div class="grid2">
       <div><label for="sBoard">Pop up my board for (minutes)</label><input id="sBoard" type="number" min="0.5" step="0.5"></div>
-      <div><label for="sSky">Sky view between pop-ups (minutes)</label><input id="sSky" type="number" min="0.5" step="0.5"></div>
-      <div><label for="sCity">Sky view city</label><select id="sCity"></select></div>
+      <div><label for="sSky">Transit view between pop-ups (minutes)</label><input id="sSky" type="number" min="0.5" step="0.5"></div>
+      <div><label for="sCity">City (sky view and map)</label><select id="sCity"></select></div>
+      <div><label for="sTransit">Transit views</label><select id="sTransit"><option value="both">Sky view and city map, taking turns</option><option value="sky">Sky view only</option><option value="city">City map only</option></select></div>
       <div><label for="sNudge">Before calendar events</label><select id="sNudge"><option value="1">Show my board 10 min before</option><option value="0">Don’t interrupt sky view</option></select></div>
       <div><label for="sNight">Overnight (11 PM – 6 AM)</label><select id="sNight"><option value="rotate">Keep rotating, dimmed</option><option value="sky">Sky view only</option><option value="board">My board only</option></select></div>
     </div>
@@ -241,7 +248,7 @@ const SKY_BASE='https://transitproject.online/';
 
 /* ---------- Saved state (this browser only) ---------- */
 const KEY='portalBoard.v1';
-const DEF={boardMin:1,skyMin:12,nudge:true,city:'dc',night:'sky',place:'Washington, DC',lat:38.9,lon:-77.04,
+const DEF={boardMin:1,skyMin:12,nudge:true,transit:'both',city:'dc',night:'sky',place:'Washington, DC',lat:38.9,lon:-77.04,
   calUrl:'',spotifyId:'',spotify:null,autoFs:true,todos:[],cds:[]};
 let S;try{S={...DEF,...JSON.parse(localStorage.getItem(KEY)||'{}')}}catch{S={...DEF}}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
@@ -257,10 +264,16 @@ function upcoming(){
   return null;
 }
 function isNight(){const h=new Date().getHours();return h>=23||h<6}
+let cityLoaded='',lastTransit='sky';
+function transitViews(){return S.transit==='sky'?['sky']:S.transit==='city'?['city']:['sky','city']}
+function nextTransit(){const v=transitViews();return v.length>1?(lastTransit==='sky'?'city':'sky'):v[0]}
 function show(m,manual){
   if(m==='sky'){const want=SKY_BASE+'night.html?city='+encodeURIComponent(S.city);if(skyLoaded!==want){$('sky').src=want;skyLoaded=want}}
-  mode=m;document.body.classList.toggle('on-sky',m==='sky');
-  until=Date.now()+(m==='sky'?S.skyMin:S.boardMin)*60000;
+  if(m==='city'){const want=SKY_BASE+encodeURIComponent(S.city)+'.html';if(cityLoaded!==want){$('city').src=want;cityLoaded=want}}
+  if(m!=='board')lastTransit=m;
+  mode=m;document.body.classList.toggle('on-sky',m==='sky');document.body.classList.toggle('on-city',m==='city');
+  $('goAlt').textContent=m==='city'?'Sky view':'City map';
+  until=Date.now()+(m!=='board'?S.skyMin:S.boardMin)*60000;
   if(manual)manualUntil=until; // a tap wins over the overnight setting until its time is up
   if(manual&&m==='board'){refreshAll()}
 }
@@ -268,21 +281,23 @@ function rotTick(){
   const n=isNight();document.body.classList.toggle('night',n&&mode==='board');
   if(n&&S.night!=='rotate'&&Date.now()>=manualUntil){if(mode!==S.night)show(S.night);updNext();return}
   if(n&&S.night!=='rotate'){if(Date.now()>=until)show(S.night);updNext();return}
-  if(!paused&&mode==='sky'&&S.nudge){const e=upcoming();if(e){nudged.add(e.k);show('board');updNext();return}}
+  if(!paused&&mode!=='board'&&S.nudge){const e=upcoming();if(e){nudged.add(e.k);show('board');updNext();return}}
   if(!paused&&Date.now()>=until){
-    show(mode==='board'?'sky':'board');
+    show(mode==='board'?nextTransit():'board');
   }
   updNext();
 }
 function updNext(){
   const s=Math.max(0,Math.round((until-Date.now())/1000)),t=s>=60?Math.ceil(s/60)+' min':s+' s';
-  $('next').textContent=paused?'Paused':(mode==='board'?'in '+t:'');
+  $('next').textContent=paused?'Paused':(mode==='board'&&nextTransit()==='sky'?'in '+t:'');
   const quiet=isNight()&&S.night==='sky'&&Date.now()>=manualUntil;
-  $('pilltxt').textContent=paused?'Paused':quiet?'Overnight: sky view':'My board in '+t;
+  $('pilltxt').textContent=paused?'Paused':quiet?'Overnight':'Home in '+t;
 }
 $('goSky').onclick=()=>show('sky',true);
+$('goCity').onclick=()=>show('city',true);
+$('goAlt').onclick=()=>show(mode==='city'?'sky':'city',true);
 $('goBoard').onclick=()=>show('board',true);
-$('pause').onclick=()=>{paused=!paused;if(!paused)until=Date.now()+(mode==='sky'?S.skyMin:S.boardMin)*60000;$('pause').setAttribute('aria-label',paused?'Resume rotation':'Pause rotation');$('pause').style.color=paused?'var(--yel)':'';updNext()};
+$('pause').onclick=()=>{paused=!paused;if(!paused)until=Date.now()+(mode!=='board'?S.skyMin:S.boardMin)*60000;$('pause').setAttribute('aria-label',paused?'Resume rotation':'Pause rotation');$('pause').style.color=paused?'var(--yel)':'';updNext()};
 
 /* ---------- Clock ---------- */
 function tick(){
@@ -466,18 +481,18 @@ document.addEventListener('click',e=>{
 $('sCity').innerHTML=CITIES.map(([v,n])=>`<option value="${v}">${n}</option>`).join('');
 $('redir').textContent=REDIRECT;
 function openSet(){
-  $('sBoard').value=S.boardMin;$('sSky').value=S.skyMin;$('sCity').value=S.city;$('sNight').value=S.night;$('sNudge').value=S.nudge?'1':'0';
+  $('sBoard').value=S.boardMin;$('sSky').value=S.skyMin;$('sCity').value=S.city;$('sTransit').value=S.transit;$('sNight').value=S.night;$('sNudge').value=S.nudge?'1':'0';
   $('sPlace').value=S.place;$('sLatLon').value=`${S.lat}, ${S.lon}`;$('sCal').value=S.calUrl;$('sFs').value=S.autoFs?'1':'0';$('sSpotify').value=S.spotifyId;
   $('gState').textContent=calOk?'Calendar connected':(S.calUrl?'Not loading yet':'Not set up');$('sState').textContent=S.spotify?'Connected':'Not connected';
   paused=true;$('set').classList.remove('hide');
 }
 function readSet(){
   S.boardMin=Math.max(.5,+$('sBoard').value||DEF.boardMin);S.skyMin=Math.max(.5,+$('sSky').value||DEF.skyMin);
-  S.city=$('sCity').value;S.night=$('sNight').value;S.nudge=$('sNudge').value==='1';S.place=$('sPlace').value.trim()||DEF.place;
+  S.city=$('sCity').value;S.transit=$('sTransit').value;S.night=$('sNight').value;S.nudge=$('sNudge').value==='1';S.place=$('sPlace').value.trim()||DEF.place;
   const ll=$('sLatLon').value.split(',').map(Number);if(ll.length===2&&ll.every(isFinite)){S.lat=ll[0];S.lon=ll[1]}
   S.calUrl=$('sCal').value.trim();S.autoFs=$('sFs').value==='1';S.spotifyId=$('sSpotify').value.trim();save();
 }
-function closeSet(){$('set').classList.add('hide');paused=false;until=Date.now()+(mode==='sky'?S.skyMin:S.boardMin)*60000;skyLoaded&&(skyLoaded='');loadWeather();loadCalendar()}
+function closeSet(){$('set').classList.add('hide');paused=false;until=Date.now()+(mode!=='board'?S.skyMin:S.boardMin)*60000;skyLoaded&&(skyLoaded='');cityLoaded&&(cityLoaded='');if(mode!=='board')show(transitViews().includes(mode)?mode:transitViews()[0]);loadWeather();loadCalendar()}
 $('gear').onclick=openSet;
 $('setClose').onclick=closeSet;
 $('setSave').onclick=()=>{readSet();closeSet()};
@@ -527,7 +542,7 @@ setInterval(()=>{const n=new Date();if(n.getHours()===3&&n.getMinutes()===30&&pe
   loadCalendar();setInterval(loadCalendar,10*60000);
   setInterval(()=>{drawAgenda();drawTrip()},60000);
   loadNP();setInterval(loadNP,15000);setInterval(()=>{if(np)drawNP()},1000);
-  show('sky');
+  show(transitViews()[0]);
   setInterval(rotTick,1000);rotTick();keepAwake();
 })();
 }

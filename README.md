@@ -4,6 +4,8 @@ A personal home screen for a smart display (built for a Facebook Portal). It tak
 [Transit Project](https://transitproject.online)'s sky view.
 
 - **My board:** clock, live weather, your next trip, today/tomorrow from your calendars, countdowns, to-dos, and what's playing on Spotify
+- **City movement map:** your city's live Transit Project board (`dc.html` etc.) takes turns with sky view
+- **Big Home button** at the bottom center of the transit views returns to the board
 - **Sky view first:** `transitproject.online/night.html` is on screen most of the time (12 min by default), and the board pops up for 1 minute between, plus 10 minutes before each calendar event. If anything on the board fails, sky view is what shows
 - **Full screen** with the ⛶ button (or on first tap), and the screen is kept awake
 - **Nothing expires:** the calendar comes from private iCal links through your own Worker, and Spotify uses refresh tokens
